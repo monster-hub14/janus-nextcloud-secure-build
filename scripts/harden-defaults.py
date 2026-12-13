@@ -3,6 +3,7 @@
 Does not change ICE/NAT/VideoRoom/media values.
 """
 from pathlib import Path
+import os
 import re
 import sys
 
@@ -36,15 +37,16 @@ ws = base / 'janus.transport.websockets.jcfg'
 http = base / 'janus.transport.http.jcfg'
 if not ws.is_file() or not http.is_file():
     raise SystemExit('Required Janus transport config files missing')
-# Host-net deployment: high-performance signaling connects to ws://127.0.0.1:8188.
+# Host-net deployment: signaling connects to ws://${JANUS_WS_IP}:8188 (loopback by default).
+WS_IP = os.environ.get('JANUS_WS_IP', '127.0.0.1')
 for k, v, anchor in [
     ('ws', 'true', 'ws_port'),
     ('ws_port', '8188', 'ws'),
-    ('ws_ip', '"127.0.0.1"', 'ws_port'),
+    ('ws_ip', f'"{WS_IP}"', 'ws_port'),
     ('wss', 'false', 'ws'),
     ('admin_ws', 'false', 'ws')]:
     set_value(ws, k, v, anchor)
 # Signaling uses only WebSockets; disable unneeded unauthenticated HTTP API.
 for k, v, anchor in [('http','false','port'),('admin_http','false','port')]:
     set_value(http, k, v, anchor)
-print('PASS: WebSocket 127.0.0.1:8188 only; HTTP/admin APIs disabled')
+print(f'PASS: WebSocket {WS_IP}:8188 only; HTTP/admin APIs disabled')

@@ -7,13 +7,13 @@ mode="${1:---check}"
 [[ $# -le 1 && ( "$mode" == --check || "$mode" == --execute ) ]] || {
   echo "Usage: bash scripts/cutover.sh [--check|--execute]" >&2; exit 2;
 }
-active=janus-gateway
-original=janus-gateway-rollback-20261027
-failed=janus-gateway-failed-20261027
+active="${JANUS_CONTAINER:-janus-gateway}"
+original="${JANUS_ROLLBACK_CONTAINER:-janus-gateway-rollback}"
+failed="${JANUS_FAILED_CONTAINER:-janus-gateway-failed}"
 test_container=janus-v143-securetest
-old_tag=local/janus-rollback:1.1.4-20261027
+old_tag="${JANUS_ROLLBACK_TAG:-local/janus-rollback:previous}"
 new_tag=local/janus-nextcloud:1.4.3-secure
-backup=/mnt/tank/janus-upgrade-backups/precutover-20261027
+backup="${JANUS_BACKUP_DIR:-/mnt/<pool-name>/janus-backup}"
 
 exists() { docker container inspect "$1" >/dev/null 2>&1; }
 abort() { echo "ABORT: $*" >&2; exit 1; }
@@ -52,7 +52,7 @@ exists "$test_container" || abort "Isolated test container missing"
   || abort "Isolated test network mode has changed"
 [[ "$(field "$test_container" '{{.HostConfig.ReadonlyRootfs}}')" == true ]] \
   || abort "Isolated test filesystem isn't read-only"
-[[ "$(field nextcloud-signaling '{{.State.Status}}')" == running ]] \
+[[ "$(field "${SIGNALING_CONTAINER:-nextcloud-signaling}" '{{.State.Status}}')" == running ]] \
   || abort "Nextcloud signaling is not running"
 
 echo "PASS: Production Janus, preserved image, backups, candidate, isolated test and signaling"
@@ -64,7 +64,7 @@ if [[ "$mode" == --check ]]; then
 fi
 
 echo "WARNING: A trial cutover interrupts active Nextcloud Talk calls."
-echo "Rollback command: cd /mnt/tank/apps/janus-nextcloud-secure-build && bash scripts/rollback.sh"
+echo "Rollback command: cd \"${JANUS_APP_DIR:-/mnt/<pool-name>/janus-secure-build}\" && bash scripts/rollback.sh"
 read -r -p 'Type CUTOVER to proceed: ' answer
 [[ "$answer" == CUTOVER ]] || abort "Not confirmed; no changes made"
 
@@ -123,13 +123,14 @@ done
 }
 
 # Check the loopback WebSocket API from inside the host-network container.
-docker exec -i "$active" python3 - <<'PY'
+docker exec -i -e JANUS_WS_IP="${JANUS_WS_IP:-127.0.0.1}" "$active" python3 - <<'PY'
 import base64, hashlib, os, socket
 key = base64.b64encode(os.urandom(16)).decode()
-req = ("GET / HTTP/1.1\r\nHost: 127.0.0.1:8188\r\nUpgrade: websocket\r\n"
+ws_ip = os.environ.get("JANUS_WS_IP", "127.0.0.1")
+req = (f"GET / HTTP/1.1\r\nHost: {ws_ip}:8188\r\nUpgrade: websocket\r\n"
        "Connection: Upgrade\r\nSec-WebSocket-Protocol: janus-protocol\r\n"
        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
-with socket.create_connection(("127.0.0.1", 8188), timeout=6) as s:
+with socket.create_connection((ws_ip, 8188), timeout=6) as s:
     s.settimeout(6)
     s.sendall(req.encode())
     data = b""
@@ -152,5 +153,5 @@ PY
 trap - ERR INT TERM
 echo "PASS: New Janus initialized VideoRoom, TextRoom and WebSocket on host networking."
 echo "TRIAL ONLY: Test real Nextcloud Talk audio/video across separate networks."
-echo "If calls fail: cd /mnt/tank/apps/janus-nextcloud-secure-build && bash scripts/rollback.sh"
+echo "If calls fail: cd \"${JANUS_APP_DIR:-/mnt/<pool-name>/janus-secure-build}\" && bash scripts/rollback.sh"
 echo "Preserve the stopped original container until calls and reboot recovery are verified."

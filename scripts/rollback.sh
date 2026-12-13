@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Restore the exact original Janus container following a controlled cutover.
 # This script MUST NOT be run until the cutover has renamed the original
-# container from janus-gateway to janus-gateway-rollback-20261027.
+# container from $JANUS_CONTAINER to $JANUS_ROLLBACK_CONTAINER.
 # It never restarts the Docker daemon and never removes containers or images.
 set -euo pipefail
 
-original=janus-gateway-rollback-20261027
-active=janus-gateway
-failed=janus-gateway-failed-20261027
-original_tag=local/janus-rollback:1.1.4-20261027
+original="${JANUS_ROLLBACK_CONTAINER:-janus-gateway-rollback}"
+active="${JANUS_CONTAINER:-janus-gateway}"
+failed="${JANUS_FAILED_CONTAINER:-janus-gateway-failed}"
+original_tag="${JANUS_ROLLBACK_TAG:-local/janus-rollback:previous}"
 
 exists() { docker container inspect "$1" >/dev/null 2>&1; }
 die() { printf 'ABORT: %s\n' "$*" >&2; exit 1; }
