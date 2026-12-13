@@ -10,7 +10,7 @@ if [[ "$status" != running ]]; then
   exit 1
 fi
 
-docker exec -i "$container" python3 - <<'PY'
+docker exec -i -e JANUS_WS_IP="${JANUS_WS_IP:-127.0.0.1}" "$container" python3 - <<'PY'
 import base64
 import hashlib
 import json
@@ -24,13 +24,14 @@ def exact(stream, length):
         raise RuntimeError("Unexpected end of WebSocket connection")
     return data
 
-with socket.create_connection(("127.0.0.1", 8188), timeout=6) as sock:
+WS_IP = os.environ.get("JANUS_WS_IP", "127.0.0.1")
+with socket.create_connection((WS_IP, 8188), timeout=6) as sock:
     sock.settimeout(6)
     stream = sock.makefile("rb")
     key = base64.b64encode(os.urandom(16)).decode()
     request = (
         "GET / HTTP/1.1\r\n"
-        "Host: 127.0.0.1:8188\r\n"
+        f"Host: {WS_IP}:8188\r\n"
         "Upgrade: websocket\r\n"
         "Connection: Upgrade\r\n"
         "Sec-WebSocket-Protocol: janus-protocol\r\n"
